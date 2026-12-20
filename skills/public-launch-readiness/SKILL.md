@@ -29,10 +29,10 @@ Ask which one the user wants if it is not obvious.
 
 | Mode | Input | Output |
 |---|---|---|
-| **Plan** | An idea or early prototype | A launch plan: which sections below apply, in order, with owner decisions marked |
+| **Plan** | An idea or early prototype | A filled launch canvas, then a launch plan: which sections below apply, in order, with owner decisions marked |
 | **Audit** | A repo + a live URL | A pass/fail/unknown table for every applicable checklist item, each with evidence (file:line, curl output, screenshot) |
 | **Draft** | Audit results | Privacy policy, terms, cookie banner copy, channel kit drafts |
-| **Drift check** | A merged change or a release | Which policy sentences, consent behavior, or analytics events the change made untrue |
+| **Drift check** | A merged change, a release, or a canvas change | Which policy sentences, consent behavior, or analytics events the change made untrue |
 
 ## Core principles
 
@@ -46,7 +46,17 @@ Ask which one the user wants if it is not obvious.
 
 Work through the sections in order. Skip a section only when you can state why it does not apply (e.g. "no accounts, no payments").
 
-### 0. Working setup for agent-built code
+### 0. Launch canvas (input to every later step)
+
+See [`references/lean-canvas-to-launch.md`](references/lean-canvas-to-launch.md).
+
+Fill a one-page Lean Business Canvas before the launch work: problem, customer segment, value proposition, solution, channels, revenue streams, cost structure, customer metrics, business metrics, unfair advantage. Policy pages, bios, ad copy, the KPI event, rate limits, and the ad budget all read from it.
+
+- Run the consistency checks in the reference (segment ↔ channel, revenue ↔ legal and consent, cost ↔ rate limits, metrics ↔ analytics and ad review).
+- "No revenue yet" is a valid entry and keeps seller registration and payment terms out of scope until it changes.
+- A change to problem, segment, value, solution, or revenue is a pivot: run Drift check across policy pages, channel copy, and analytics in the same release.
+
+### 1. Working setup for agent-built code
 
 Do this first, because the later sections touch the same files from several sessions.
 
@@ -56,7 +66,7 @@ Do this first, because the later sections touch the same files from several sess
 - **Secrets stay server-side.** LLM and third-party API keys live in server routes and platform environment variables, never in client bundles. Check the built client output, not only the source.
 - **Persistent storage is real storage.** Serverless platforms have read-only or ephemeral filesystems. Logging to a local file "works" locally and silently fails in production. Use a managed store (Redis, Postgres, KV) for anything you need to read later.
 
-### 1. Operator profile (before any legal page)
+### 2. Operator profile (before any legal page)
 
 See [`references/operator-profile.md`](references/operator-profile.md).
 
@@ -69,13 +79,13 @@ Legal pages need facts about the operator that the code cannot tell you, and the
 
 Missing facts are owner decisions. Do not draft operator or officer articles with placeholders that might get published.
 
-### 2. Data inventory → legal pages
+### 3. Data inventory → legal pages
 
 See [`references/legal-pages.md`](references/legal-pages.md) for article-by-article structures.
 
 1. **Build the data inventory from code.** For each input (photos, text, device info, cookies, analytics IDs, feedback), record: where it is sent (your server, LLM provider, analytics vendors), whether and where it is stored (server DB, browser storage, nowhere), retention, and who can access it (e.g. anyone holding a share link). Grep for storage calls (`localStorage`, `indexedDB`, `fetch(`, DB clients, logging) and for every third-party script tag.
 2. **List third parties.** LLM API, hosting, analytics (GA4, Vercel, PostHog), tag managers, ad pixels (Meta, TikTok), ad networks, databases, rate-limit stores. Each one appears in the privacy policy and, if it sets cookies or tracks, in the consent layer.
-3. **Owner decisions** (ask, do not assume; operator facts come from the profile in step 1):
+3. **Owner decisions** (ask, do not assume; operator facts come from the profile in step 2):
    - Minimum age (check the target markets' rules; 13/14/16 differ)
    - Governing law and jurisdiction
    - Whether you need data-subject request handling (access/deletion). If you store nothing personal and have no accounts, say so precisely and still give a contact for deletion requests of anything that is logged.
@@ -84,7 +94,7 @@ See [`references/legal-pages.md`](references/legal-pages.md) for article-by-arti
 6. **Put an effective date and a changelog line** on both pages. Update them in the same commit as the behavior change.
 7. **Payments change the scope.** Selling anything (subscriptions, in-app purchases) usually brings business registration, e-commerce/seller disclosures, refund policy, and app-store rules. Treat this as a separate review, not a line in the terms.
 
-### 3. Consent and tracking
+### 4. Consent and tracking
 
 1. **Pick a consent model per region before you write the banner.** Common setup: Google Consent Mode v2 with `ad_storage` denied by default everywhere, `analytics_storage` denied by default in EEA/UK/CH and granted elsewhere (only if that is lawful for your markets; this is an owner decision). Update consent dynamically on accept/decline for every vendor (`gtag('consent','update')`, `fbq('consent', ...)`).
 2. **Gate every tracking and ad script**, including ones added later by another agent. Real case: the analytics loader was consent-gated, but the ad slot component never imported the consent context and rendered ads after the user declined.
@@ -92,7 +102,7 @@ See [`references/legal-pages.md`](references/legal-pages.md) for article-by-arti
 4. **Know what consent does to verification bots.** Ad-network and domain-verification crawlers do not click "Accept". If their verification depends on a script, keep the verification meta tag or `ads.txt` outside the consent gate.
 5. **Banner copy**: purpose in one or two sentences, an explicit accept and decline, and a persistent way to change the choice later (footer link). Vendor and region detail belongs in the privacy policy, not the banner.
 
-### 4. Production hardening
+### 5. Production hardening
 
 See the checklist in [`references/launch-checklist.md`](references/launch-checklist.md) for verification commands.
 
@@ -104,14 +114,14 @@ See the checklist in [`references/launch-checklist.md`](references/launch-checkl
 - **LLM failure behavior.** Use structured output (response schema) instead of regex-parsing JSON. Classify provider errors by status code, retry only on 429/503, never show raw provider errors to users, and do not fill a failed response with fake "fallback" results that look real.
 - **Error, 404, and empty states** exist and say what to do next.
 
-### 5. Share and discovery
+### 6. Share and discovery
 
 - **Link previews.** Test the OG image route on production with curl and open the PNG. Real case: the dynamic OG route returned 500 in production for days, so every shared link went out without an image. Debug link-preview renderers with a production build (`build && start`), not the dev server.
 - **In-app browsers.** If growth comes from KakaoTalk, Instagram, LINE, or TikTok, test the core flow (camera, upload, login) inside those in-app browsers on real iOS and Android devices. Provide an "open in browser" path when they block features.
 - **SEO basics.** `sitemap.xml` with only crawlable pages, `robots.txt`, canonical tags, per-page metadata, JSON-LD where it fits (Article, FAQPage, Breadcrumb), and a few real content pages that answer what the service is for. Ad networks that review content (e.g. AdSense) reject thin single-page apps.
 - **Share artifacts carry attribution.** Saved/shared images include the domain and the social handle, so reposts credit you.
 
-### 6. Analytics that answer a question
+### 7. Analytics that answer a question
 
 1. **Write the funnel** in one line: landing → start → core action → value moment → share/return.
 2. **Instrument each step** with one named event, fired from code you can grep. Avoid tag-manager-only triggers you cannot see in the repo; one launch had custom events stuck at zero for weeks because of a tag-manager trigger, while page-view events looked fine.
@@ -119,7 +129,7 @@ See the checklist in [`references/launch-checklist.md`](references/launch-checkl
 4. **Cross-check three sources** on the same date range: a cookieless counter, consented analytics, and your own server log of core actions. They will differ; know why before you trust any of them.
 5. **Read it daily without noise.** A scheduled read-only review of new sessions and feedback (see `service-delta-review`) turns raw logs into product decisions.
 
-### 7. Accounts and channel setup
+### 8. Accounts and channel setup
 
 See [`references/channel-launch.md`](references/channel-launch.md).
 
@@ -128,7 +138,7 @@ See [`references/channel-launch.md`](references/channel-launch.md).
 - Build a small channel kit: bio per platform, link with UTM, profile image, highlight covers, 6+ posts that show real results before any ad runs.
 - Get written consent from anyone whose content you post, keep the record, and promise removal on request.
 
-### 8. First acquisition push
+### 9. First acquisition push
 
 - Fill the profile grid before ads, so a visitor who taps through from an ad sees what the service does.
 - Choose the ad objective that matches the KPI: traffic optimized for landing-page views, not profile visits. One campaign optimized for profile visits produced 423 profile visits and 8 link clicks.
@@ -136,7 +146,7 @@ See [`references/channel-launch.md`](references/channel-launch.md).
 - Use licensed audio in ads (business accounts cannot use trending tracks in ads).
 - Set a short review window (e.g. 2 weeks) with two numbers decided in advance: link CTR and share of paid sessions that reach the core event. Low CTR → fix the message. Good CTR, low completion → fix the landing page or in-app flow.
 
-### 9. Launch gate and after launch
+### 10. Launch gate and after launch
 
 - Run the checklist in Audit mode and resolve every "fail" and "unknown" or record why it is accepted.
 - After launch, run **Drift check** on every release that touches data handling, third parties, tracking, or what the UI promises. Typical drift: a feature starts storing photos on the device, but the policy and FAQ still say "never stored".
@@ -147,7 +157,7 @@ See [`references/channel-launch.md`](references/channel-launch.md).
 
 | # | Item | Status | Evidence | Fix / decision needed |
 |---|---|---|---|---|
-| 4.1 | Rate limit on `/api/analyze` | FAIL | no limiter in `src/app/api/analyze/route.ts` | Add IP sliding window, reuse rate-limit error code |
+| 5.1 | Rate limit on `/api/analyze` | FAIL | no limiter in `src/app/api/analyze/route.ts` | Add IP sliding window, reuse rate-limit error code |
 
 Status values: `PASS`, `FAIL`, `UNKNOWN` (could not verify; say what is needed), `N/A` (with reason), `DECISION` (owner must choose).
 
